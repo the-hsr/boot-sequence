@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>What REALLY Happens When You Press the Power Button — Sparrow On Tech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="logo.png">
+<style>
+:root{
+  --bg-0:#070b0a;
+  --bg-1:#0b1512;
+  --panel:#0f1c18;
+  --panel-2:#132420;
+  --copper:#c9822a;
+  --copper-dim:#7a5320;
+  --amber:#ffb454;
+  --amber-soft:#ffd8a3;
+  --cyan:#57e3c4;
+  --cyan-2:#22d3ee;
+  --text:#eaf3ef;
+  --muted:#7f9c93;
+  --muted-2:#4d6660;
+  --danger:#ff6b57;
+  --radius:14px;
+  --ease:cubic-bezier(.22,.9,.32,1);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0;
+  background:var(--bg-0);
+  color:var(--text);
+  font-family:'Inter',sans-serif;
+  overflow:hidden;
+  position:relative;
+  -webkit-font-smoothing:antialiased;
+  cursor:pointer;
+}
+
+/* ============ AMBIENT BACKGROUND ============ */
+.bg-base{
+  position:fixed; inset:0; z-index:0;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -10%, rgba(87,227,196,.08), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 100% 110%, rgba(201,130,42,.10), transparent 60%),
+    linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 55%, #060a09 100%);
+}
+.bg-grid{
+  position:fixed; inset:0; z-index:0; pointer-events:none;
+  background-image:
+    linear-gradient(rgba(87,227,196,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(87,227,196,.05) 1px, transparent 1px);
+  background-size:42px 42px;
+  mask-image:radial-gradient(ellipse 80% 70% at 50% 40%, #000 20%, transparent 75%);
+  animation:drift 30s linear infinite;
+}
+@keyframes drift{ from{background-position:0 0,0 0;} to{background-position:84px 0,0 84px;} }
+.bg-traces{
+  position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.5;
+}
+.bg-traces svg{ width:100%; height:100%; }
+.bg-traces path{
+  fill:none; stroke:var(--copper-dim); stroke-width:1;
+  stroke-dasharray:4 10; opacity:.35;
+}
+.electron{
+  position:fixed; width:3px; height:3px; border-radius:50%;
+  background:var(--cyan); box-shadow:0 0 8px 2px var(--cyan);
+  opacity:0; z-index:0; pointer-events:none;
+  animation:electron-float linear infinite;
+}
+@keyframes electron-float{
+  0%{opacity:0; transform:translateY(0);}
+  10%{opacity:.8;}
+  90%{opacity:.6;}
+  100%{opacity:0; transform:translateY(-120px);}
+}
+.vignette{
+  position:fixed; inset:0; z-index:1; pointer-events:none;
+  box-shadow:inset 0 0 220px 60px rgba(0,0,0,.65);
+}
+.scanlines{
+  position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.035;
+  background:repeating-linear-gradient(180deg, #fff 0 1px, transparent 1px 3px);
+}
+
+/* ============ TOP BAR ============ */
+.topbar{
+  position:fixed; top:0; left:0; right:0; z-index:20;
+  padding:22px 34px 16px;
+  display:flex; flex-direction:column; gap:12px;
+  background:linear-gradient(180deg, rgba(6,10,9,.85), transparent);
+  backdrop-filter:blur(2px);
+}
+.chapter-label{
+  display:flex; align-items:baseline; gap:10px;
+  font-family:'Space Grotesk',sans-serif;
+  font-weight:600;
+  letter-spacing:.03em;
+  transition:opacity .3s var(--ease);
+}
+.chapter-label .chevron{ color:var(--cyan); font-size:20px; animation:blink-chevron 1.6s ease-in-out infinite; }
+@keyframes blink-chevron{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+.chapter-label .chapter-num{
+  font-family:'JetBrains Mono',monospace;
+  color:var(--amber);
+  font-size:18px;
+}
+.chapter-label .chapter-title{
+  font-size:19px; color:var(--text);
+}
+.chapter-label .chapter-sep{ color:var(--muted-2); font-weight:400; }
+
+.progress-track{
+  position:relative;
+  height:6px;
+  border-radius:6px;
+  background:rgba(255,255,255,.06);
+  width:100%;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.05);
+}
+.progress-fill{
+  height:100%; width:0%;
+  background:linear-gradient(90deg, var(--copper), var(--amber) 55%, var(--cyan));
+  box-shadow:0 0 12px 1px rgba(255,180,84,.6);
+  transition:width .6s var(--ease);
+}
+.progress-ticks{
+  position:absolute; inset:0; display:flex;
+}
+.progress-ticks span{
+  flex:1; border-right:1px solid rgba(0,0,0,.45);
+}
+.progress-ticks span:last-child{ border-right:none; }
+
+/* ============ STAGE ============ */
+.stage{
+  position:relative; z-index:5;
+  height:100vh; width:100vw;
+  display:flex; align-items:center; justify-content:center;
+  perspective:1400px;
+}
+
+/* ---- HERO POWER BUTTON ---- */
+.hero-power{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:34px;
+  transition:opacity .7s var(--ease), transform .7s var(--ease);
+}
+.hero-power.leaving{
+  opacity:0;
+  transform:scale(.35) translate(-38vw,-30vh);
+  pointer-events:none;
+}
+.rings{ position:relative; width:220px; height:220px; display:flex; align-items:center; justify-content:center; }
+.ring{
+  position:absolute; border-radius:50%;
+  border:1.5px solid rgba(87,227,196,.35);
+}
+.ring.r1{ width:130px; height:130px; animation:breathe 3.2s ease-in-out infinite; }
+.ring.r2{ width:170px; height:170px; animation:breathe 3.2s ease-in-out infinite .4s; }
+.ring.r3{ width:210px; height:210px; animation:breathe 3.2s ease-in-out infinite .8s; }
+@keyframes breathe{
+  0%,100%{ transform:scale(.92); opacity:.15; }
+  50%{ transform:scale(1.04); opacity:.55; }
+}
+.power-btn{
+  position:relative; z-index:2;
+  width:118px; height:118px; border-radius:50%;
+  border:none;
+  cursor:pointer;
+  background:
+    radial-gradient(circle at 34% 28%, #1c2e29, #0a1512 68%);
+  box-shadow:
+    0 0 0 1px rgba(87,227,196,.25),
+    0 18px 40px -10px rgba(0,0,0,.8),
+    inset 0 2px 3px rgba(255,255,255,.08),
+    inset 0 -8px 18px rgba(0,0,0,.6);
+  display:flex; align-items:center; justify-content:center;
+  color:var(--muted);
+  transition:transform .35s var(--ease), box-shadow .35s var(--ease), color .35s var(--ease);
+}
+.power-btn svg{ width:44px; height:44px; }
+.power-btn:hover{
+  transform:scale(1.06) translateZ(20px) rotateX(4deg);
+  color:var(--cyan);
+  box-shadow:
+    0 0 0 1px rgba(87,227,196,.5),
+    0 0 40px 6px rgba(87,227,196,.35),
+    0 22px 46px -10px rgba(0,0,0,.85),
+    inset 0 2px 3px rgba(255,255,255,.12),
+    inset 0 -8px 18px rgba(0,0,0,.55);
+}
+.power-btn.pressed{
+  color:var(--amber);
+  animation:flash-power .55s ease-out;
+  box-shadow:
+    0 0 0 1px rgba(255,180,84,.8),
+    0 0 70px 16px rgba(255,180,84,.55),
+    0 22px 46px -10px rgba(0,0,0,.85);
+}
+@keyframes flash-power{
+  0%{ transform:scale(1); }
+  30%{ transform:scale(.88); }
+  55%{ transform:scale(1.18); }
+  100%{ transform:scale(1); }
+}
+.hero-hint{
+  font-family:'JetBrains Mono',monospace;
+  font-size:20px; letter-spacing:.08em;
+  color:var(--muted); text-transform:uppercase;
+  animation:hint-pulse 2.4s ease-in-out infinite;
+}
+@keyframes hint-pulse{ 0%,100%{opacity:.55;} 50%{opacity:1;} }
+
+/* ---- TRACK ---- */
+.track-wrap{
+  position:absolute; inset:0;
+  display:flex; align-items:center;
+  opacity:0; pointer-events:none;
+  transition:opacity .6s var(--ease) .25s;
+}
+.track-wrap.visible{ padding: 35px; opacity:1; pointer-events:auto; }
+.track {
+  display:flex; align-items:flex-start;
+  gap:0;
+  padding:60px 44vw;
+  overflow-x:auto;
+  overflow-y:visible;
+  scroll-behavior:smooth;
+  width:100%;
+  scrollbar-width:none;
+}
+.track::-webkit-scrollbar{ display:none; }
+
+.node-wrap{
+  position:relative;
+  display:flex; flex-direction:column; align-items:center;
+  flex:0 0 auto;
+  padding:0 12px;
+  opacity:0; transform:scale(.7) translateY(18px);
+  transition:opacity .55s var(--ease), transform .55s var(--ease);
+}
+.node-wrap.in{ opacity:1; transform:scale(1) translateY(0); }
+
+/* chip */
+.chip{
+  position:relative;
+  width:170px; height:120px;
+  border-radius:12px;
+  background:linear-gradient(155deg, #16302a, #0c1814 70%);
+  border:1px solid rgba(87,227,196,.18);
+  box-shadow:
+    0 16px 30px -12px rgba(0,0,0,.75),
+    inset 0 1px 1px rgba(255,255,255,.08),
+    inset 0 -10px 18px rgba(0,0,0,.45);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:10px;
+  color:var(--muted);
+  cursor:pointer;
+  transform-style:preserve-3d;
+  transform:rotateX(7deg);
+  transition:transform .4s var(--ease), box-shadow .4s var(--ease), color .4s var(--ease), border-color .4s var(--ease), opacity .4s var(--ease), filter .4s var(--ease);
+}
+.chip::before, .chip::after{ /* pins */
+  content:''; position:absolute; top:14px; bottom:14px; width:6px;
+  background:repeating-linear-gradient(180deg, var(--copper) 0 4px, transparent 4px 9px);
+  opacity:.6;
+}
+.chip::before{ left:-6px; }
+.chip::after{ right:-6px; }
+.chip svg{ width:34px; height:34px; color:var(--cyan); filter:drop-shadow(0 0 6px rgba(87,227,196,.5)); }
+.chip .chip-label{
+  font-family:'Space Grotesk',sans-serif;
+  font-size:15.5px; font-weight:600;
+  letter-spacing:.02em;
+  color:var(--text);
+  text-align:center;
+  padding:0 8px;
+}
+
+.node-wrap.focus .chip, .node-wrap.focus-parent .chip{
+  transform:rotateX(0deg) translateZ(26px) scale(1.08);
+  border-color:rgba(255,180,84,.55);
+  color:var(--amber-soft);
+  box-shadow:
+    0 26px 50px -14px rgba(0,0,0,.85),
+    0 0 34px 4px rgba(255,180,84,.25),
+    inset 0 1px 1px rgba(255,255,255,.12),
+    inset 0 -10px 18px rgba(0,0,0,.4);
+}
+.node-wrap.focus .chip svg, .node-wrap.focus-parent .chip svg{
+  color:var(--amber);
+  filter:drop-shadow(0 0 10px rgba(255,180,84,.65));
+}
+
+/* dim system */
+.stage.hovering .node-wrap:not(.focus):not(.focus-parent) .chip{
+  opacity:.32; filter:saturate(.5) brightness(.75);
+}
+.stage.hovering .node-wrap:not(.focus) .subtree .subchip:not(.focus){
+  opacity:.32; filter:saturate(.5) brightness(.75);
+}
+.stage.hovering .node-wrap.focus .subtree .subchip{
+  opacity:1 !important; filter:none !important;
+}
+.stage.hovering .arrow-h:not(.focus){ opacity:.18; }
+.stage.hovering .arrow-h.focus{ opacity:1; }
+
+/* arrows */
+.arrow-h{
+  position:relative;
+  flex:0 0 auto;
+  width:64px; height:12px;
+  display:flex; align-items:center; justify-content:center;
+  align-self:flex-start;
+  margin-top:50px;
+  opacity:0;
+  transition:opacity .4s var(--ease);
+}
+.arrow-h.in{ opacity:1; }
+.arrow-h .line{
+  position:relative;
+  width:100%;
+  height:3px; border-radius:3px;
+  background:linear-gradient(90deg, var(--copper-dim), var(--copper) 40%, var(--amber));
+  overflow:hidden;
+}
+.arrow-h .line::after{
+  content:'';
+  position:absolute; inset:0;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent);
+  width:40%;
+  animation:arrow-glow 1.8s linear infinite;
+}
+@keyframes arrow-glow{
+  0%{ transform:translateX(-120%); }
+  100%{ transform:translateX(280%); }
+}
+.arrow-h .head{
+  position:absolute; right:-2px;
+  width:0; height:0;
+  border-top:6px solid transparent;
+  border-bottom:6px solid transparent;
+  border-left:9px solid var(--amber);
+  filter:drop-shadow(0 0 5px rgba(255,180,84,.7));
+}
+.arrow-h.focus .line{ box-shadow:0 0 16px 2px rgba(255,180,84,.6); }
+
+/* subtree */
+.subtree{
+  position:relative;
+  display:flex; gap:16px;
+  margin-top:40px;
+  padding-top:18px;
+  opacity:0; transform:translateY(-6px);
+  transition:opacity .5s var(--ease) .15s, transform .5s var(--ease) .15s;
+}
+.subtree.in{ opacity:1; transform:translateY(0); }
+.subtree::before{ /* bus line */
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg, transparent, var(--copper) 12%, var(--copper) 88%, transparent);
+}
+.subtree::after{ /* trunk from chip */
+  content:''; position:absolute; top:-40px; left:50%; width:2px; height:40px;
+  background:var(--copper);
+  transform:translateX(-1px);
+}
+.subchip{
+  position:relative;
+  width:90px; height:75px;
+  border-radius:9px;
+  background:linear-gradient(155deg, #142823, #0b1512 70%);
+  border:1px solid rgba(87,227,196,.14);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:5px;
+  color:var(--muted);
+  box-shadow:0 10px 18px -8px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.06);
+  opacity:0; transform:scale(.6);
+  cursor:pointer;
+  animation:sub-pop .45s var(--ease) forwards;
+  transition:transform .35s var(--ease), box-shadow .35s var(--ease), border-color .35s var(--ease), color .35s var(--ease), opacity .3s var(--ease), filter .3s var(--ease);
+}
+.subchip::before{ /* branch to bus */
+  content:''; position:absolute; top:-18px; left:50%; width:2px; height:18px;
+  background:var(--copper-dim);
+  transform:translateX(-1px);
+}
+@keyframes sub-pop{ to{ opacity:1; transform:scale(1); } }
+.subchip svg{ width:20px; height:20px; color:var(--cyan-2); }
+.subchip .sub-label{
+  font-family:'JetBrains Mono',monospace;
+  font-size:12.5px; letter-spacing:.03em; color:var(--muted);
+}
+.subchip.focus{
+  transform:scale(1.16) translateY(-4px);
+  border-color:rgba(255,180,84,.6);
+  color:var(--amber-soft);
+  box-shadow:0 16px 26px -8px rgba(0,0,0,.8), 0 0 22px 2px rgba(255,180,84,.3);
+}
+.subchip.focus svg{ color:var(--amber); }
+.subchip.focus .sub-label{ color:var(--amber-soft); }
+
+/* ============ CAPTION / FOOTER ============ */
+.caption-bar{
+  position:fixed; left:0; right:0; bottom:0; z-index:20;
+  padding:20px 34px 26px;
+  display:flex; align-items:flex-end; justify-content:space-between;
+  gap:24px;
+  background:linear-gradient(0deg, rgba(6,10,9,.92), transparent);
+  opacity:0; transform:translateY(12px);
+  pointer-events:none;
+  transition:opacity .5s var(--ease), transform .5s var(--ease);
+}
+.caption-bar.visible{ opacity:1; transform:translateY(0); pointer-events:auto; }
+.caption-inner{ max-width:640px; }
+.caption-text{
+  margin:0; font-size:16px; line-height:1.55; color:var(--text);
+  font-weight:400;
+  min-height:44px;
+}
+.caption-text .quote-mark{ color:var(--copper); font-size:20px; margin-right:4px; }
+
+.advance-hint{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:8px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11.5px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--muted);
+  white-space:nowrap;
+  animation:hint-pulse 2.4s ease-in-out infinite;
+}
+.advance-hint .pip{
+  width:7px; height:7px; border-radius:50%;
+  background:var(--amber); box-shadow:0 0 8px 2px rgba(255,180,84,.7);
+}
+
+/* brand mark */
+.brand{
+  position:fixed; top:22px; right:34px; z-index:30;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11.5px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--text);
+  display:flex; align-items:center; gap:8px;
+}
+.brand .dot{ width:6px; height:6px; border-radius:50%; background:var(--cyan); box-shadow:0 0 8px 2px var(--cyan); }
+
+@media (max-width:720px){
+  .topbar{ padding:16px 18px 12px; }
+  .caption-bar{ flex-direction:column; align-items:flex-start; padding:16px 18px 20px; gap:10px; }
+  .brand{ display:none; }
+  .chapter-label .chapter-title{ font-size:15px; }
+}
+</style>
+</head>
+<body>
+
+<div class="bg-base"></div>
+<div class="bg-grid"></div>
+<div class="bg-traces" id="bgTraces"></div>
+<div class="vignette"></div>
+<div class="scanlines"></div>
+
+<div class="brand"><span class="dot"></span> Sparrow On Tech</div>
+
+<header class="topbar">
+  <div class="chapter-label">
+    <span class="chevron">▸</span>
+    <span class="chapter-num" id="chapNum">00</span>
+    <span class="chapter-sep">—</span>
+    <span class="chapter-title" id="chapTitle">Standby</span>
+  </div>
+  <div class="progress-track">
+    <div class="progress-fill" id="progressFill"></div>
+    <div class="progress-ticks" id="progressTicks"></div>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+
+  <div class="hero-power" id="heroPower">
+    <div class="rings">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <button class="power-btn" id="powerBtn" aria-label="Press the power button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="12" y1="2" x2="12" y2="12"></line>
+          <path d="M18.4 6.6a9 9 0 1 1-12.8 0"></path>
+        </svg>
+      </button>
+    </div>
+    <p class="hero-hint">Power ON</p>
+  </div>
+
+  <div class="track-wrap" id="trackWrap">
+    <div class="track" id="track"></div>
+  </div>
+
+</main>
+
+<footer class="caption-bar" id="captionBar">
+  <div class="caption-inner">
+    <p class="caption-text" id="captionText"></p>
+  </div>
+  
+</footer>
+
+<script>
+/* =========================================================
+   ICONS
+========================================================= */
+const I = {
+  psu:`<path d="M4 8h16v11H4z" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M8 12h2l1-2 2 4 1-2h2" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  cpu:`<rect x="6" y="6" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6" fill="none"/><rect x="9.5" y="9.5" width="5" height="5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M9 2v3M12 2v3M15 2v3M9 19v3M12 19v3M15 19v3M2 9h3M2 12h3M2 15h3M19 9h3M19 12h3M19 15h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`,
+  bios:`<rect x="4" y="5" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M8 9h3M8 12h6M8 15h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="16.5" cy="9" r="1" fill="currentColor"/>`,
+  post:`<path d="M5 12l4 4L19 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  check:`<path d="M5 12l4 4L19 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  scan:`<rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4 9h16" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="6.5" r=".9" fill="currentColor"/>`,
+  disk:`<ellipse cx="12" cy="6" rx="8" ry="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" stroke="currentColor" stroke-width="1.6" fill="none"/>`,
+  boot:`<path d="M4 5h16v3H4z" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M4 9v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M9 13l3 3 3-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  kernel:`<circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.6" fill="none"/><ellipse cx="12" cy="12" rx="9" ry="3.6" stroke="currentColor" stroke-width="1.4" fill="none"/><ellipse cx="12" cy="12" rx="9" ry="3.6" stroke="currentColor" stroke-width="1.4" fill="none" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" stroke="currentColor" stroke-width="1.4" fill="none" transform="rotate(120 12 12)"/>`,
+  driver:`<path d="M4 12h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="12" r="2.4" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="17" cy="12" r="2.4" stroke="currentColor" stroke-width="1.6" fill="none"/>`,
+  mouse:`<rect x="8" y="3" width="8" height="18" rx="4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M12 3v6" stroke="currentColor" stroke-width="1.4"/>`,
+  keyboard:`<rect x="3" y="7" width="18" height="11" rx="1.5" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M6 11h.01M9 11h.01M12 11h.01M15 11h.01M18 11h.01M7 14h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  wifi:`<path d="M4 9a13 13 0 0 1 16 0M7 12.5a8.5 8.5 0 0 1 10 0M10 16a4 4 0 0 1 4 0" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="19" r="1" fill="currentColor"/>`,
+  bt:`<path d="M7 7l10 7-5 4V4l5 4-10 7" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  speaker:`<path d="M5 9h3l5-4v14l-5-4H5z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+  gpu:`<rect x="3" y="7" width="16" height="9" rx="1.5" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="7.5" cy="11.5" r="1.8" stroke="currentColor" stroke-width="1.4" fill="none"/><circle cx="13" cy="11.5" r="1.8" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M19 9v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  power:`<line x1="12" y1="2" x2="12" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+  desktop:`<rect x="3" y="4" width="18" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M9 20h6M12 16v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`
+};
+const svg = (name)=>`<svg viewBox="0 0 24 24">${I[name]}</svg>`;
+
+/* =========================================================
+   CHAPTER DATA
+========================================================= */
+const CHAPTERS = [
+  { title:"The Power Button", icon:"power",
+    caption:"The power button doesn't actually turn your computer on — it just rings a doorbell. It sends a signal to the motherboard, and that's where the real journey begins." },
+  { title:"Power Supply Unit", icon:"psu",
+    caption:"The wall gives you AC. Your components need DC. The very first job is converting one into the other — then electricity floods the motherboard, CPU, RAM, SSD and GPU, like an entire city waking at sunrise." },
+  { title:"The CPU Wakes Up", icon:"cpu",
+    caption:"When the CPU wakes for the very first time, it knows nothing. Not where Windows is. Not where your files are. Not even where the operating system lives — like waking up in a city with no map." },
+  { title:"BIOS / UEFI Takes Command", icon:"bios",
+    caption:"A small chip on the motherboard permanently stores this firmware. The CPU's very first instruction is to run it. BIOS is the captain of the ship — making sure everything is ready before the journey begins." },
+  { title:"P.O.S.T.", icon:"post",
+    caption:"Power-On Self-Test. BIOS checks the CPU, the RAM, the keyboard, storage, and graphics hardware. Pass, and the boot continues. Fail, and you hear the beeps — the computer's way of telling you what's missing.",
+    subs:[
+      {label:"CPU", icon:"cpu"}, {label:"RAM", icon:"driver"}, {label:"Keyboard", icon:"keyboard"},
+      {label:"Storage", icon:"disk"}, {label:"Graphics", icon:"gpu"}
+    ]},
+  { title:"Finding the Operating System", icon:"scan",
+    caption:"BIOS scans every storage device it can find — an SSD, an NVMe drive, even an old hard disk — hunting for the Bootloader, the gateway to your operating system.",
+    subs:[ {label:"SSD", icon:"disk"}, {label:"NVMe", icon:"disk"}, {label:"HDD", icon:"disk"} ]},
+  { title:"The Bootloader", icon:"boot",
+    caption:"Think of it as the curtain in a theatre. The audience is seated, the stage is ready — but the show doesn't begin until it opens. The Bootloader loads Windows or macOS from storage into RAM for the very first time." },
+  { title:"The Kernel Awakens", icon:"kernel",
+    caption:"If the operating system were a country, the Kernel would be its Prime Minister. Which process gets memory. Which app gets CPU time. How hardware talks through drivers — every decision passes through here." },
+  { title:"Drivers Load In", icon:"driver",
+    caption:"Mouse, keyboard, Wi‑Fi, Bluetooth, speakers, graphics — one by one, every piece of hardware comes online, and suddenly your cursor moves and your keyboard responds.",
+    subs:[
+      {label:"Mouse", icon:"mouse"}, {label:"Keyboard", icon:"keyboard"}, {label:"Wi-Fi", icon:"wifi"},
+      {label:"Bluetooth", icon:"bt"}, {label:"Speakers", icon:"speaker"}, {label:"Graphics", icon:"gpu"}
+    ]},
+  { title:"Welcome to Your Desktop", icon:"desktop",
+    caption:"The wallpaper appears. The login screen shows up. It feels instant — but thousands of silent instructions just ran to get you here." }
+];
+
+/* =========================================================
+   STATE + DOM REFS
+========================================================= */
+const stage = document.getElementById('stage');
+const heroPower = document.getElementById('heroPower');
+const powerBtn = document.getElementById('powerBtn');
+const trackWrap = document.getElementById('trackWrap');
+const track = document.getElementById('track');
+const captionBar = document.getElementById('captionBar');
+const captionText = document.getElementById('captionText');
+const chapNum = document.getElementById('chapNum');
+const chapTitle = document.getElementById('chapTitle');
+const progressFill = document.getElementById('progressFill');
+const progressTicks = document.getElementById('progressTicks');
+const advanceHintText = document.getElementById('advanceHintText');
+
+let current = -1; // -1 = standby, 0..9 = chapter index revealed
+const nodeWraps = [];
+const arrowEls = [];
+
+/* progress ticks */
+CHAPTERS.forEach(()=>{ const s=document.createElement('span'); progressTicks.appendChild(s); });
+
+function updateHeader(){
+  if(current < 0){
+    chapNum.textContent = "00";
+    chapTitle.textContent = "Standby";
+    progressFill.style.width = "0%";
+    return;
+  }
+  const n = current+1;
+  chapNum.textContent = String(n).padStart(2,'0');
+  chapTitle.textContent = CHAPTERS[current].title;
+  progressFill.style.width = (n/CHAPTERS.length*100)+"%";
+}
+
+function updateCaption(){
+  if(current<0){ captionText.textContent = ""; return; }
+  captionText.innerHTML = '<span class="quote-mark">＂</span>' + CHAPTERS[current].caption + '<span class="quote-mark">＂</span>';
+  advanceHintText.textContent = (current >= CHAPTERS.length-1) ? "Click anywhere to restart" : "Click anywhere to continue";
+}
+
+/* =========================================================
+   BUILD A NODE
+========================================================= */
+function buildNode(idx){
+  const ch = CHAPTERS[idx];
+  const wrap = document.createElement('div');
+  wrap.className = 'node-wrap';
+  wrap.dataset.idx = idx;
+
+  const chip = document.createElement('div');
+  chip.className = 'chip';
+  chip.innerHTML = `${svg(ch.icon)}<span class="chip-label">${ch.title}</span>`;
+  wrap.appendChild(chip);
+
+  if(ch.subs){
+    const sub = document.createElement('div');
+    sub.className = 'subtree';
+    ch.subs.forEach((s,j)=>{
+      const sc = document.createElement('div');
+      sc.className = 'subchip';
+      sc.style.animationDelay = (0.12*j)+'s';
+      sc.innerHTML = `${svg(s.icon)}<span class="sub-label">${s.label}</span>`;
+      sc.addEventListener('mouseenter', (e)=>{ e.stopPropagation(); hoverSub(idx, sc); });
+      sc.addEventListener('mouseleave', clearHover);
+      sub.appendChild(sc);
+    });
+    wrap.appendChild(sub);
+  }
+
+  wrap.addEventListener('mouseenter', ()=>hoverNode(idx));
+  wrap.addEventListener('mouseleave', clearHover);
+
+  return wrap;
+}
+
+function buildArrow(fromIdx,toIdx){
+  const a = document.createElement('div');
+  a.className = 'arrow-h';
+  a.dataset.from = fromIdx;
+  a.dataset.to = toIdx;
+  a.innerHTML = `<div class="line"></div><div class="head"></div>`;
+  a.addEventListener('mouseenter', (e)=>{ e.stopPropagation(); hoverArrow(fromIdx,toIdx,a); });
+  a.addEventListener('mouseleave', clearHover);
+  return a;
+}
+
+/* =========================================================
+   ADVANCE (click-driven)
+========================================================= */
+function advance(){
+  if(current === -1){
+    pressPower();
+    return;
+  }
+  if(current >= CHAPTERS.length-1){
+    resetAll();
+    return;
+  }
+  current++;
+  const idx = current;
+
+  const arrow = buildArrow(idx-1, idx);
+  track.appendChild(arrow);
+  arrowEls[idx-1] = arrow;
+  requestAnimationFrame(()=>arrow.classList.add('in'));
+
+  const node = buildNode(idx);
+  track.appendChild(node);
+  nodeWraps[idx] = node;
+  requestAnimationFrame(()=>{
+    node.classList.add('in');
+    const sub = node.querySelector('.subtree');
+    if(sub) sub.classList.add('in');
+  });
+
+  setTimeout(()=>{ node.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'}); }, 80);
+
+  updateHeader();
+  updateCaption();
+}
+
+function pressPower(){
+  powerBtn.classList.add('pressed');
+  setTimeout(()=>{
+    heroPower.classList.add('leaving');
+    trackWrap.classList.add('visible');
+    captionBar.classList.add('visible');
+    current = 0;
+    const node = buildNode(0);
+    track.appendChild(node);
+    nodeWraps[0] = node;
+    requestAnimationFrame(()=>{
+      node.classList.add('in');
+      const sub = node.querySelector('.subtree');
+      if(sub) sub.classList.add('in');
+    });
+    setTimeout(()=>{ node.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'}); }, 80);
+    updateHeader();
+    updateCaption();
+  }, 420);
+}
+
+function resetAll(){
+  track.innerHTML = "";
+  nodeWraps.length = 0;
+  arrowEls.length = 0;
+  current = -1;
+  heroPower.classList.remove('leaving');
+  trackWrap.classList.remove('visible');
+  captionBar.classList.remove('visible');
+  powerBtn.classList.remove('pressed');
+  updateHeader();
+  updateCaption();
+}
+
+/* =========================================================
+   HOVER / FOCUS SYSTEM
+========================================================= */
+function clearAllFocus(){
+  document.querySelectorAll('.node-wrap.focus, .node-wrap.focus-parent').forEach(el=>{
+    el.classList.remove('focus','focus-parent');
+  });
+  document.querySelectorAll('.subchip.focus').forEach(el=>el.classList.remove('focus'));
+  document.querySelectorAll('.arrow-h.focus').forEach(el=>el.classList.remove('focus'));
+}
+function clearHover(){
+  stage.classList.remove('hovering');
+  clearAllFocus();
+}
+function hoverNode(idx){
+  stage.classList.add('hovering');
+  clearAllFocus();
+  const wrap = nodeWraps[idx];
+  if(wrap) wrap.classList.add('focus');
+  const inArrow = arrowEls[idx-1];
+  const outArrow = arrowEls[idx];
+  if(inArrow) inArrow.classList.add('focus');
+  if(outArrow) outArrow.classList.add('focus');
+}
+function hoverSub(idx, subEl){
+  stage.classList.add('hovering');
+  clearAllFocus();
+  const wrap = nodeWraps[idx];
+  if(wrap) wrap.classList.add('focus-parent');
+  subEl.classList.add('focus');
+}
+function hoverArrow(fromIdx,toIdx,arrowEl){
+  stage.classList.add('hovering');
+  clearAllFocus();
+  arrowEl.classList.add('focus');
+  if(nodeWraps[fromIdx]) nodeWraps[fromIdx].classList.add('focus');
+  if(nodeWraps[toIdx]) nodeWraps[toIdx].classList.add('focus');
+}
+
+/* =========================================================
+   CLICK-ONLY NAVIGATION
+   A single click anywhere in the document advances the story.
+========================================================= */
+document.addEventListener('click', advance);
+
+updateHeader();
+updateCaption();
+
+/* =========================================================
+   AMBIENT ELECTRONS
+========================================================= */
+for(let i=0;i<10;i++){
+  const el = document.createElement('div');
+  el.className = 'electron';
+  el.style.left = (Math.random()*100)+'vw';
+  el.style.top = (60+Math.random()*35)+'vh';
+  el.style.animationDuration = (5+Math.random()*6)+'s';
+  el.style.animationDelay = (Math.random()*6)+'s';
+  document.body.appendChild(el);
+}
+</script>
+</body>
+</html>
